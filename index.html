@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Night Mall">
+<meta name="theme-color" content="#070a14"><meta name="robots" content="noindex">
+<title>Night Mall</title>
+<style>
+@font-face{font-family:Clash;src:url(lib/ClashDisplay-Bold.woff2) format('woff2');font-weight:700;font-display:block}
+:root{--ink:#fff6ec;--dim:#b9bfd2;--hot:#ff8a2a;--bg:#070a14;--glass:rgba(12,16,30,.72);--line:rgba(255,246,236,.16);--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:500 16px/1.4 ui-rounded,'SF Pro Rounded',system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd9b8;outline-offset:3px}
+[hidden]{display:none!important}
+/* menu */
+#menu{position:fixed;inset:0;display:grid;align-content:end;justify-items:start;padding:calc(24px + var(--st)) calc(28px + var(--sr)) calc(30px + var(--sb)) calc(28px + var(--sl));background:linear-gradient(90deg,rgba(7,10,20,.86),rgba(7,10,20,.25) 62%,transparent)}
+h1{font:700 clamp(44px,11vmin,84px)/.95 Clash,system-ui;letter-spacing:-.01em;text-wrap:balance}
+#menu p{color:var(--dim);max-width:34ch;margin:12px 0 20px}
+.btns{display:grid;gap:10px;width:min(320px,100%)}
+.b{min-height:52px;padding:0 20px;border-radius:14px;font-weight:700;text-align:center;background:var(--glass);border:1px solid var(--line)}
+.b.main{background:var(--hot);color:#241000;border-color:transparent}.b:active{transform:scale(.98)}.b:disabled{opacity:.5}
+.b.text{background:none;border:0;min-height:44px;color:var(--dim)}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:10px}.who .b{min-height:64px}
+#code{font:700 46px/1 Clash,ui-monospace,monospace;letter-spacing:.12em;padding:6px 0 14px}
+input{width:100%;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:700 28px Clash,ui-monospace,monospace;letter-spacing:.16em;text-align:center;text-transform:uppercase;-webkit-user-select:text;user-select:text}
+#note{min-height:24px;margin-top:12px;color:#ffc79a;max-width:36ch}
+@media (max-height:460px){#menu[data-at=pick] h1,#menu[data-at=wait] h1,#menu[data-at=enter] h1{display:none}#menu p{margin:8px 0 14px}}
+@media (orientation:portrait){#menu{background:linear-gradient(0deg,rgba(7,10,20,.94) 30%,rgba(7,10,20,.3) 62%,transparent)}}
+/* in the game */
+#hud{position:fixed;inset:0;pointer-events:none}
+#task{position:absolute;left:calc(16px + var(--sl));top:calc(12px + var(--st));max-width:min(48vw,330px)}
+#stars{display:flex;gap:3px;font-size:19px;line-height:1;color:rgba(255,246,236,.26)}#stars b{color:#ffc93a;font-weight:400}
+#task h2{font:700 19px/1.15 Clash,system-ui;margin:6px 0 2px;text-shadow:0 1px 8px #000}#task p{font-size:15px;line-height:1.3;text-shadow:0 1px 6px #000}
+#map{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--st));width:128px;height:92px;border-radius:12px;background:var(--glass);border:1px solid var(--line)}
+#eye{position:absolute;left:50%;top:calc(14px + var(--st));width:46px;height:46px;margin-left:-23px;opacity:0;transition:opacity .2s}
+#eye path{fill:none;stroke:#ffd9b8;stroke-width:3;stroke-linecap:round}#eye.hot path{stroke:#ff4a3a}#eye circle{fill:#ffd9b8}#eye.hot circle{fill:#ff4a3a}
+#danger{position:fixed;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,20,10,.62));transition:opacity .25s}
+.pin{position:absolute;left:0;top:0;display:grid;justify-items:center;font-weight:700;font-size:13px;text-shadow:0 1px 5px #000;will-change:transform}
+.pin i{width:14px;height:14px;background:var(--hot);transform:rotate(45deg);border-radius:3px;border:2px solid #fff6ec}.pin.mate i{border-radius:50%;background:#4fb4ff}.pin.sos i{background:#ff3b30;animation:beat .5s infinite alternate}
+@keyframes beat{to{transform:rotate(45deg) scale(1.5)}}
+#stick{position:absolute;width:124px;height:124px;margin:-62px;border-radius:50%;border:2px solid var(--line);background:rgba(255,246,236,.05);left:calc(104px + var(--sl));bottom:calc(-20px + 104px + var(--sb))}#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,246,236,.34)}#stick.run{border-color:var(--hot)}#stick.run i{background:var(--hot)}
+#stam{position:absolute;left:50%;bottom:calc(14px + var(--sb));width:140px;height:5px;margin-left:-70px;border-radius:3px;background:rgba(255,246,236,.16);overflow:hidden;transition:opacity .4s}#stam i{display:block;height:100%;background:var(--ink);transform-origin:left}
+.pad{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:13px;line-height:1.1;text-align:center}
+#act{right:calc(26px + var(--sr));bottom:calc(34px + var(--sb));width:104px;height:104px;padding:10px;background:rgba(255,138,42,.94);color:#241000;border:0;font-size:15px}
+#act svg{position:absolute;inset:-7px;width:118px;height:118px;transform:rotate(-90deg);pointer-events:none}#act circle{fill:none;stroke:#fff6ec;stroke-width:6;stroke-linecap:round;stroke-dasharray:352;stroke-dashoffset:352}
+#sneak{right:calc(146px + var(--sr));bottom:calc(30px + var(--sb));width:72px;height:72px}#sneak.on{background:#fff6ec;color:#10131f}
+#big{position:absolute;left:0;right:0;top:27%;text-align:center;padding:0 24px;opacity:0;transition:opacity .35s}#big.on{opacity:1}#big strong{display:block;font:700 clamp(32px,8.5vmin,62px)/1 Clash,system-ui;text-shadow:0 2px 22px #000}#big span{display:block;margin-top:8px;font-size:17px;text-shadow:0 1px 8px #000}
+#lost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 22px;border-radius:16px;background:var(--glass);border:1px solid var(--line);text-align:center;width:min(300px,80vw)}
+#fade{position:fixed;inset:0;background:#070a14;pointer-events:none;transition:opacity .6s}
+/* keypad */
+#pad{position:fixed;inset:0;display:grid;place-items:center;background:rgba(4,6,12,.62)}#pad>div{padding:18px;border-radius:22px;background:#12172a;border:1px solid var(--line);width:min(290px,86vw)}
+#slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}#slots b{height:44px;border-radius:10px;background:#070a14;display:grid;place-items:center;font-size:24px}
+#keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#keys button{height:min(54px,13vh);border-radius:12px;background:#232a44;font-weight:700;font-size:22px}#keys button:active{background:var(--hot);color:#241000}#pad.no #slots{animation:no .3s}@keyframes no{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@media (max-height:380px){#slots b{height:34px}#keys button{height:42px}#pad>div{padding:12px}#slots{margin-bottom:8px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="fade"></div>
+<div id="danger"></div>
+<div id="hud" hidden>
+  <div id="task"><div id="stars" role="img"></div><h2></h2><p></p></div>
+  <canvas id="map" width="256" height="184"></canvas>
+  <svg id="eye" viewBox="0 0 46 46" aria-hidden="true"><path id="lidT"/><path id="lidB"/><circle id="iris" cx="23" cy="23" r="6"/></svg>
+  <div id="pins"></div>
+  <div id="stick"><i></i></div><div id="stam"><i></i></div>
+  <button id="sneak" class="pad">Sneak</button>
+  <button id="act" class="pad" hidden><span></span><svg viewBox="0 0 118 118"><circle cx="59" cy="59" r="56"/></svg></button>
+  <div id="big" role="status"><strong></strong><span></span></div>
+  <div id="lost" hidden></div>
+</div>
+<div id="pad" hidden><div><div id="slots"></div><div id="keys"></div><button class="b text" id="padx" style="width:100%">Close</button></div></div>
+<div id="menu">
+  <div>
+    <h1>Night Mall</h1>
+    <section data-s="home"><p>Nola and Abada are locked in after dark. Sneak, hide, and get out together.</p><div class="btns"><button class="b main" id="cont" hidden></button><button class="b main" id="create">Create a room</button><button class="b" id="join">Join a room</button></div></section>
+    <section data-s="pick" hidden><p>Who are you playing?</p><div class="btns"><div class="who"><button class="b" data-c="0">Abada</button><button class="b" data-c="1">Nola</button></div><button class="b text" data-back>Back</button></div></section>
+    <section data-s="wait" hidden><p>Send this code to your partner. The game starts when they join.</p><div id="code"></div><div class="btns"><button class="b main" id="share">Share the link</button><button class="b" id="solo">Try it alone</button><button class="b text" data-back>Back</button></div></section>
+    <section data-s="enter" hidden><p>Type the room code from your partner.</p><div class="btns"><input id="inp" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code"><button class="b main" id="go">Join</button><button class="b text" data-back>Back</button></div></section>
+    <div id="note" role="status"></div>
+  </div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
