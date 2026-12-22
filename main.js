@@ -1,7 +1,7 @@
 // Night Mall: the game loop. The host phone runs the rules and the monsters, each phone runs its own player.
 import * as THREE from './lib/three.module.js';
 import { W, H, FREE, SOLID, LOW, HIDE, makeLevel, setGates, gateOpen, collide, at, nearestFree } from './world.js';
-import { newState, apply, begin, exitCheck, restart, Pack, KIND, HUNT, LOOK, SEARCH } from './sim.js';
+import { newState, apply, begin, exitCheck, restart, Pack, KIND, HUNT, LOOK, SEARCH, mood, visible } from './sim.js';
 import { Link, newCode, cleanCode, validCode } from './net.js';
 import { U, flatLight, glowTex } from './gfx.js';
 import { unlock, listen, play, loop } from './audio.js';
@@ -22,7 +22,7 @@ addEventListener('resize', size); size();
 
 /* ------------------------------------------------------------------ everything that changes */
 let mode = 'menu', L = null, S = null, stage = null, pack = null, link = null, code = '', isHost = true, solo = false, ending = null;
-const me = { i: 0, c: 0, x: 0, z: 0, ry: 0, look: 0, sp: 0, low: false, hid: -1, life: 0, downT: DOWN_SECS, rev: 0, safe: 0, stam: 1, tired: false, noise: 0, act: 0, anim: IDLE }, mate = { on: false, seen: -1e9, sid: '', buf: [], life: 0, act: 0, x: 0, z: 0, ry: 0, look: 0, sp: 0, anim: IDLE, hid: false, low: false, noise: 0, downT: DOWN_SECS, ep: 0, mi: 0 };
+const me = { i: 0, c: 0, x: 0, z: 0, ry: 0, look: 0, sp: 0, low: false, hid: -1, life: 0, downT: DOWN_SECS, rev: 0, safe: 0, stam: 1, tired: false, noise: 0, act: 0, anim: IDLE, torch: true }, mate = { torch: true, on: false, seen: -1e9, sid: '', buf: [], life: 0, act: 0, x: 0, z: 0, ry: 0, look: 0, sp: 0, anim: IDLE, hid: false, low: false, noise: 0, downT: DOWN_SECS, ep: 0, mi: 0 };
 const input = { x: 0, y: 0, run: false, held: false, keys: new Set() }, view = { yaw: 0, pitch: .24, idle: 9 };
 let rigs = [], mobs = [], things = [], mobBuf = [], seen = {}, outbox = [], evId = 0, evSeen = 0, evAck = 0, sentAt = 0, bothDown = 0, nextStage = 0, hold = null, coolAct = 0, bigT = 0, lampFlick = 0, sid = Math.random().toString(36).slice(2, 10);
 const step = () => L?.missions[S.mi]?.steps[S.si], myCarry = () => S.carry.findIndex(c => c[2] === me.i), tex = glowTex();
@@ -34,7 +34,7 @@ const saved = () => { try { const s = JSON.parse(localStorage.getItem('night-mal
 /* ------------------------------------------------------------------ stage loading and respawn */
 function loadStage() {
   stage?.dispose(); mobs.forEach(m => m.r.g.removeFromParent()); mobs = []; mobBuf = []; clearThings();
-  L = makeLevel(S.lv); stage = buildStage(L); scene.add(stage.g); setGates(L, S.mi, S.si); scene.fog = new THREE.FogExp2(S.lv ? '#17363f' : '#0a0e1a', S.lv ? .036 : .026); scene.background = scene.fog.color; U.uAmb.value.set(...(S.lv ? [.035, .06, .06] : [.04, .05, .08])); hemi.intensity = S.lv ? .55 : .42;
+  L = makeLevel(S.lv); stage = buildStage(L); scene.add(stage.g); setGates(L, S.mi, S.si); scene.fog = new THREE.FogExp2(S.lv ? '#17363f' : '#0a0e1a', S.lv ? .036 : .026); scene.background = scene.fog.color; U.uAmb.value.set(...(S.lv ? [.022, .04, .042] : [.04, .05, .08])); hemi.intensity = S.lv ? .3 : .42;
   if (!rigs.length) rigs = [0, 1].map(c => { const r = figure(CHAR[c]); scene.add(r.g); return r; });
   if (isHost) { pack = new Pack(L); pack.reset(L.mobBase + S.mi, [spawnAt(0), spawnAt(1)]); }
   drawMap(); stage.update(0, S);
@@ -100,14 +100,16 @@ function key(i) { if (typed.length > 2) return; typed.push(i); slots(); if (type
 $('#padx').onclick = closePad;
 
 /* ------------------------------------------------------------------ online */
-const mine = () => [Math.round(me.x * 100), Math.round(me.z * 100), Math.round(me.ry * 100), Math.round(me.look * 100), me.anim, me.life, me.hid >= 0 ? 1 : 0, me.low ? 1 : 0, Math.round(me.noise * 10), me.act, Math.round(me.downT * 10), Math.round(me.sp * 100), S?.ep || 0, S?.mi || 0];
+const mine = () => [Math.round(me.x * 100), Math.round(me.z * 100), Math.round(me.ry * 100), Math.round(me.look * 100), me.anim, me.life, me.hid >= 0 ? 1 : 0, me.low ? 1 : 0, Math.round(me.noise * 10), me.act, Math.round(me.downT * 10), Math.round(me.sp * 100), S?.ep || 0, S?.mi || 0, me.torch ? 1 : 0];
+// what the monsters need to know about a player
+const body = w => ({ x: w.x, z: w.z, life: w.life, hid: w === me ? me.hid >= 0 : w.hid, low: w.low, noise: w.noise, torch: w.torch, look: w.look });
 function sendNow() {
   if (!link || mode === 'menu' && !isHost) { if (link) link.send({ sid }); return; } sentAt = performance.now();
   if (isHost) { if (mate.sid) link.send({ c: me.c, peer: mate.sid, ack: evSeen, s: S && [S.ep, S.lv, S.mi, S.si, S.mask, S.carry, S.code], p: S && mine(), m: pack && S.lv < 2 ? pack.pack() : [] }); } else link.send({ sid, p: mine(), ev: outbox });
 }
 function heard(p) {                                            // partner's own player, sanity-checked because the relay is public
   if (!Array.isArray(p)) return; const n = i => +p[i]; mate.buf.push({ t: performance.now(), x: num(n(0) / 100, 0, W), z: num(n(1) / 100, 0, H), ry: num(n(2) / 100, -99, 99), look: num(n(3) / 100, -99, 99), sp: num(n(11) / 100, 0, 9) }); if (mate.buf.length > 12) mate.buf.shift();
-  mate.anim = num(n(4), 0, 9) | 0; mate.life = num(n(5), 0, 2) | 0; mate.hid = !!p[6]; mate.low = !!p[7]; mate.noise = num(n(8) / 10, 0, 20); mate.act = num(n(9), 0, 2) | 0; mate.downT = num(n(10) / 10, 0, DOWN_SECS); mate.ep = n(12); mate.mi = n(13);
+  mate.anim = num(n(4), 0, 9) | 0; mate.life = num(n(5), 0, 2) | 0; mate.hid = !!p[6]; mate.low = !!p[7]; mate.noise = num(n(8) / 10, 0, 20); mate.act = num(n(9), 0, 2) | 0; mate.downT = num(n(10) / 10, 0, DOWN_SECS); mate.ep = n(12); mate.mi = n(13); mate.torch = p[14] !== 0;
 }
 function onMsg(m) {
   const now = performance.now();
@@ -140,7 +142,7 @@ function player(dt) {
 }
 
 function host(dt) {
-  const guestFresh = mate.on && mate.ep === S.ep && mate.mi === S.mi, P = [{ x: me.x, z: me.z, life: me.life, hid: me.hid >= 0, low: me.low, noise: me.noise }, mate.on ? { x: mate.x, z: mate.z, life: guestFresh ? mate.life : 0, hid: mate.hid, low: mate.low, noise: mate.noise } : null];
+  const guestFresh = mate.on && mate.ep === S.ep && mate.mi === S.mi, P = [body(me), mate.on ? { ...body(mate), life: guestFresh ? mate.life : 0 } : null];
   if (S.mi >= 5) { nextStage += dt; if (nextStage > 4.4) { nextStage = 0; const lv = S.lv + 1; if (lv < 2) { const nl = makeLevel(lv); S = { ...newState(nl, lv), ep: S.ep }; } else S = { ...S, lv }; sync(); if (S.lv >= 2) try { localStorage.removeItem('night-mall'); } catch { } } return; }
   pack.step(dt, P); const up = P.filter(Boolean); if (up.every(p => p.life)) { bothDown += dt; if (bothDown > 2.4) { bothDown = 0; restart(L, S); pack.reset(L.mobBase + S.mi, [spawnAt(0), spawnAt(1)]); sync(); } } else bothDown = 0;
   if (exitCheck(L, S, up)) sync();
@@ -150,15 +152,15 @@ function monsters(dt) {
   const n = isHost ? pack.list.length : mobBuf.at(-1)?.m.length || 0; while (mobs.length < n) { const v = mobs.length, r = figure(L.kind, v), a = mark('?', '#ffd23a'), b = mark('!', '#ff4a3a'); scene.add(r.g); r.g.add(a, b); a.position.y = b.position.y = L.kind === 'zombie' ? 2.15 : 2.5; mobs.push({ r, a, b, v, x: 0, z: 0, ry: 0, sp: 0 }); } while (mobs.length > n) mobs.pop().r.g.removeFromParent();
   let eye = 0, hot = false, close = false; const K = KIND[L.kind], ape = L.kind === 'gorilla';
   mobs.forEach((m, i) => {
-    let q, st, sus, tgt; if (isHost) { const p = pack.list[i]; q = [p.x, p.z, p.ry]; st = p.st; sus = p.sus; tgt = p.tgt; } else { q = between(mobBuf, s => s.m[i] && [s.m[i][0], s.m[i][1], s.m[i][2], 0]); const l = mobBuf.at(-1).m[i]; if (!q || !l) return; [, , , st, sus, tgt] = l; }
+    let q, st, sus, tgt; if (isHost) { const p = pack.list[i]; q = [p.x, p.z, p.ry]; st = mood(p); sus = p.sus; tgt = p.tgt; } else { q = between(mobBuf, s => s.m[i] && [s.m[i][0], s.m[i][1], s.m[i][2], 0]); const l = mobBuf.at(-1).m[i]; if (!q || !l) return; [, , , st, sus, tgt] = l; }
     const v = Math.hypot(q[0] - m.x, q[1] - m.z) / Math.max(dt, .001); m.sp += (Math.min(v, 7) - m.sp) * Math.min(1, dt * 10); [m.x, m.z, m.ry] = q; m.r.g.position.set(m.x, 0, m.z); m.r.g.rotation.y = m.ry; pose(m.r, L.kind === 'zombie' ? 'z' : 'g', st, dt, m.sp, m.v);
     const foot = Math.floor(m.r.ph / Math.PI); if (ape && foot !== m.foot && m.sp > .3) play('gorilla_step', st === HUNT ? 1 : .6, m, 20); m.foot = foot; m.quiet = (m.quiet || 0) - dt; m.say = (m.say ?? Math.random() * 8) - dt;
     if (st === HUNT && m.was !== HUNT && m.quiet <= 0) { m.quiet = 7; m.say = 6; play(ape ? 'gorilla' : 'zombie_see', ape ? .9 : 1, m, 32); } else if (m.say < 0) { m.say = 5 + Math.random() * 9; if (!ape && st !== HUNT) play('zombie', .55, m, 14, .84 + .09 * (m.v % 4)); } m.was = st;
-    const d = Math.hypot(m.x - me.x, m.z - me.z); if (st === HUNT && d < 14) close = true; m.b.visible = st === HUNT; m.a.visible = (st === LOOK || st === SEARCH) && d < 16; const mineEye = tgt === me.i || (tgt < 0 && (!mate.on || d < Math.hypot(m.x - mate.x, m.z - mate.z))); if (mineEye && !me.life) { eye = Math.max(eye, st === HUNT ? 1 : sus); if (st === HUNT && tgt === me.i) hot = true; }
+    const d = Math.hypot(m.x - me.x, m.z - me.z); if (st === HUNT && d < 14) close = true; m.b.visible = st === HUNT; m.a.visible = (st === LOOK || st === SEARCH) && d < 16; const mineEye = tgt === me.i || (tgt < 0 && (!mate.on || d < Math.hypot(m.x - mate.x, m.z - mate.z))); if (mineEye && !me.life) { eye = Math.max(eye, st === HUNT ? 1 : Math.min(.75, sus)); if (st === HUNT && tgt === me.i) hot = true; }
     if (st === HUNT && tgt === me.i && me.life === 0 && me.safe <= 0 && d < K.grab + (me.hid >= 0 ? .75 : 0) && !lost()) caught();
   });
   me.eye = eye; me.hot = hot; if (hot || close) me.chase = 3;
-  const e = $('#eye'), o = me.life ? 0 : eye; e.style.opacity = o > .08 ? 1 : 0; e.classList.toggle('hot', hot); const h = 3 + 15 * o; $('#lidT').setAttribute('d', `M4 23 Q23 ${23 - h} 42 23`); $('#lidB').setAttribute('d', `M4 23 Q23 ${23 + h} 42 23`); $('#iris').setAttribute('r', 2 + 5 * o); $('#danger').style.opacity = me.life ? .9 : hot ? .75 : 0;
+  const e = $('#eye'), o = me.life ? 0 : eye; const dark = !me.life && me.hid < 0 && o <= .08 && visible(L, body(me), mate.on ? body(mate) : null) < .05; e.style.opacity = o > .08 ? 1 : dark ? .9 : 0; e.classList.toggle('hot', hot); e.classList.toggle('dark', dark); const h = dark ? 9 : 3 + 15 * o; /* closed eye = hidden in the dark */ $('#lidT').setAttribute('d', `M4 23 Q23 ${23 - (dark ? -h : h)} 42 23`); $('#lidB').setAttribute('d', `M4 23 Q23 ${23 + h} 42 23`); $('#iris').setAttribute('r', 2 + 5 * o); $('#danger').style.opacity = me.life ? .9 : hot ? .75 : 0;
 }
 
 function people(dt) {
@@ -168,7 +170,7 @@ function people(dt) {
   if (mate.on) { if (mate.life !== mate.was) { if (mate.was === 0 && mate.life === 1) play('caught', .7, mate, 45); if (mate.was === 1 && !mate.life) play('revive', .7, mate, 45); mate.was = mate.life; } if (mate.hid !== mate.wasHid) { if (mate.wasHid !== undefined) play('hide', .5, mate, 12); mate.wasHid = mate.hid; } }
   things.forEach((t, i) => { const c = t.carry !== undefined ? S.carry[t.carry] : null, done = t.bit !== undefined && S.mask & 1 << t.bit || t.carry !== undefined && S.mask & 1 << t.carry; t.g.visible = !done && !(t.pad && S.mask !== 7); if (done) return; const by = c ? c[2] : -1; t.g.children[1].visible = by < 0;
     if (by >= 0) { const w = by === me.i ? me : mate, y = w === me ? me.ry : mate.ry; t.g.position.set(w.x + Math.sin(y) * .42, 0, w.z + Math.cos(y) * .42); t.m.position.y = 1.08; t.m.rotation.y = y; } else { if (c) t.g.position.set(c[0], 0, c[1]); t.m.position.y = t.y + (t.y > .2 ? Math.sin(U.uTime.value * 2 + i) * .05 : 0); if (t.y > .2) t.m.rotation.y = view.yaw + Math.PI + Math.sin(U.uTime.value * 1.3 + i) * .6; } });
-  [[me, A], [mate, B]].forEach(([w], i) => { const l = torch[i], on = (i ? mate.on && !mate.hid && mate.life === 0 : me.hid < 0 && me.life === 0); l.intensity = on ? 46 : 0; if (!on) return; const y = i ? w.look : me.sp > .3 ? me.ry : view.yaw, sx = Math.sin(y), cz = Math.cos(y), hy = w.low ? .95 : 1.35; l.position.set(w.x + sx * .32 + cz * -.16, hy, w.z + cz * .32 + sx * .16); l.target.position.set(w.x + sx * 7, .45, w.z + cz * 7); });
+  [[me, A], [mate, B]].forEach(([w], i) => { const l = torch[i], on = w.torch && (i ? mate.on && !mate.hid && mate.life === 0 : me.hid < 0 && me.life === 0); l.intensity = on ? 46 : 0; if (!on) return; const y = i ? w.look : me.sp > .3 ? me.ry : view.yaw, sx = Math.sin(y), cz = Math.cos(y), hy = w.low ? .95 : 1.35; l.position.set(w.x + sx * .32 + cz * -.16, hy, w.z + cz * .32 + sx * .16); l.target.position.set(w.x + sx * 7, .45, w.z + cz * 7); });
 }
 
 const camAt = new THREE.Vector3(), foc = new THREE.Vector3(); let camD = 3;
@@ -211,7 +213,7 @@ function endFrame(dt) {
   pose(N, 'p', moving ? WALK : IDLE, dt, moving ? 1.1 : 0, 0, { rate, y: moving ? undefined : k * .02, shut: k > .45 ? 1 : undefined, o: moving ? {} : { spine: [.05 + k * .05], neck: [-.08 - k * .06], head: [-.14 - k * .14, 0, k * .16], armL: [-1.75 * hug, 0, -.12 * hug], armR: [-1.8 * hug, 0, .12 * hug], foreL: [-.55 * hug, 0, -.3 * hug], foreR: [-.5 * hug, 0, .3 * hug] } });
   e.hearts.forEach(h => { const a = (t - 7.6 - h.userData.d) % 5.2; h.visible = t > 7.6 + h.userData.d; h.position.set(h.userData.x + Math.sin(a * 2 + h.userData.d) * .06, 1.55 + a * .28, .12); h.scale.setScalar(h.userData.s * ease(0, .5, a) * (1 - ease(4, 5.2, a))); h.quaternion.copy(cam.quaternion); });
   const c = ease(3, 7, t), o = ease(9.5, 16, t), port = innerWidth < innerHeight ? 1.5 : 1, r = (5.2 - 3.5 * c + 2.4 * o) * port, a = .35 - .35 * c + .3 * o; cam.position.set(Math.sin(a) * r, 1.35 + .2 * c, Math.cos(a) * r); cam.lookAt(0, 1.05 + .47 * c - .2 * o, 0);
-  if (t > 11 && !e.said) { e.said = true; $('#hud').hidden = false; $('#task').hidden = $('#map').hidden = $('#stick').hidden = $('#sneak').hidden = $('#stam').hidden = $('#act').hidden = $('#pins').hidden = $('#lost').hidden = true; big('The End', 'Nola & Abada. 10 of 10 stars ★', 1e9); const b = document.createElement('button'); b.className = 'b main'; b.textContent = 'Play again'; b.style.cssText = 'position:absolute;left:50%;bottom:calc(28px + var(--sb));transform:translateX(-50%);pointer-events:auto;width:200px'; b.onclick = () => location.assign(location.pathname); $('#hud').append(b); }
+  if (t > 11 && !e.said) { e.said = true; $('#hud').hidden = false; $('#task').hidden = $('#map').hidden = $('#stick').hidden = $('#sneak').hidden = $('#light').hidden = $('#stam').hidden = $('#act').hidden = $('#pins').hidden = $('#lost').hidden = true; big('The End', 'Nola & Abada. 10 of 10 stars ★', 1e9); const b = document.createElement('button'); b.className = 'b main'; b.textContent = 'Play again'; b.style.cssText = 'position:absolute;left:50%;bottom:calc(28px + var(--sb));transform:translateX(-50%);pointer-events:auto;width:200px'; b.onclick = () => location.assign(location.pathname); $('#hud').append(b); }
   if (e.said) bigT = 9;
 }
 
@@ -255,7 +257,8 @@ cv.addEventListener('pointermove', e => { const t = touch.get(e.pointerId); if (
 const lift = e => { const t = touch.get(e.pointerId); touch.delete(e.pointerId); if (t?.left) { input.x = input.y = 0; input.run = false; nub.style.transform = ''; stick.classList.remove('run'); stick.removeAttribute('style'); } }; cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 const act = $('#act'); act.addEventListener('pointerdown', e => { e.preventDefault(); act.setPointerCapture(e.pointerId); input.held = input.tap = true; }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) act.addEventListener(n, () => { input.held = false; });
 const sneak = () => { me.low = !me.low; $('#sneak').classList.toggle('on', me.low); $('#sneak').setAttribute('aria-pressed', me.low); }; $('#sneak').addEventListener('pointerdown', e => { e.preventDefault(); sneak(); });
-addEventListener('keydown', e => { if (mode !== 'play' || e.repeat) return; input.keys.add(e.code); if (e.code === 'KeyE') input.tap = true; if (e.code === 'KeyC') sneak(); if (e.code === 'Escape') closePad(); }); addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => { input.keys.clear(); input.held = false; });
+const lamp = () => { me.torch = !me.torch; $('#light').classList.toggle('on', me.torch); $('#light').setAttribute('aria-pressed', me.torch); $('#light').lastElementChild.textContent = me.torch ? 'on' : 'off'; if (!me.torch && !lamp.told) { lamp.told = true; big('Light off', 'They cannot see you in the dark. Stay away from lit places, and do not run.', 3.6); } }; $('#light').addEventListener('pointerdown', e => { e.preventDefault(); lamp(); });
+addEventListener('keydown', e => { if (mode !== 'play' || e.repeat) return; input.keys.add(e.code); if (e.code === 'KeyE') input.tap = true; if (e.code === 'KeyC') sneak(); if (e.code === 'KeyF') lamp(); if (e.code === 'Escape') closePad(); }); addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => { input.keys.clear(); input.held = false; });
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('visibilitychange', () => { if (!document.hidden && mode === 'play') navigator.wakeLock?.request('screen').catch(() => { }); });
 if (new URLSearchParams(location.search).has('debug')) window.game = { me, mate, view, input, get S() { return S; }, set S(v) { S = v; }, get L() { return L; }, get pack() { return pack; }, get mode() { return mode; }, get mobs() { return mobs; }, get code() { return code; }, sync, emit, R, begin, get ending() { return ending; } };
 THREE.DefaultLoadingManager.onLoad = () => { $('#fade').style.opacity = 0; }; preload(); loadArt();

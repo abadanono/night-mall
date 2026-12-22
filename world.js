@@ -1,6 +1,6 @@
 // Maps, missions, collision, sight and pathfinding. No graphics here, so test.mjs can check it in Node.
 export const W = 64, H = 46;                                   // cells, 1 cell = 1 metre
-export const FREE = 0, SOLID = 1, LOW = 2, GLASS = 3, HIDE = 4; // LOW hides you only when sneaking; GLASS stops you, not their eyes
+export const FREE = 0, SOLID = 1, LOW = 2, GLASS = 3, HIDE = 4; // LOW hides you only when sneaking; GLASS is a shop window (they do not see through it) or water (they do)
 
 export const hash = (x, z = 0) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 const DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -206,7 +206,13 @@ export function collide(L, p, r) {                             // push a circle 
 }
 
 const march = (ax, az, bx, bz, step, hit) => { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / step); for (let i = 1; i < n; i++) if (hit(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; };
-export const sees = (L, ax, az, bx, bz, low) => march(ax, az, bx, bz, .2, (x, z) => { const c = at(L, x, z); return c === SOLID || c === HIDE || (low && c === LOW); });
+export const sees = (L, ax, az, bx, bz, low) => march(ax, az, bx, bz, .2, (x, z) => { const c = at(L, x, z); return c === SOLID || c === HIDE || (low && c === LOW) || (c === GLASS && !L.id); });
+// how bright the lamps, neon signs and mushrooms make every cell: monsters only see what is lit
+export const DARK = L => L.id ? .28 : .2;                      // below this a cell is dark: safe with the lamp off, and drawn darker (leaves and earth look darker than mall tiles)
+export function lightUp(L, power) {
+  L.lit = new Float32Array(W * H); for (const l of L.lights) { if (!l.always && !power) continue; const c = parseInt(l.color.slice(1), 16), lin = v => ((v & 255) / 255) ** 2.2, lum = (.3 * lin(c >> 16) + .59 * lin(c >> 8) + .11 * lin(c)) * l.i; // linear like the screen, or coloured lamps count as too bright
+    for (let z = Math.max(0, Math.floor(l.z - l.r)); z < Math.min(H, l.z + l.r); z++) for (let x = Math.max(0, Math.floor(l.x - l.r)); x < Math.min(W, l.x + l.r); x++) { const d = Math.hypot(x + .5 - l.x, z + .5 - l.z); if (d < l.r && march(l.x, l.z, x + .5, z + .5, .3, (a, b) => Math.hypot(a - l.x, b - l.z) > .7 && at(L, a, b) === SOLID)) L.lit[z * W + x] += lum * (1 - (d / l.r) ** 2) ** 2; } }
+}
 const clear = (L, ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / d * .36, oz = (bx - ax) / d * .36, f = (x, z) => at(L, x + ox, z + oz) !== FREE || at(L, x - ox, z - oz) !== FREE; return !f(bx, bz) && march(ax, az, bx, bz, .25, f); };
 
 export function nearestFree(L, x, z) {

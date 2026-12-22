@@ -36,7 +36,7 @@ input{width:100%;height:56px;border-radius:14px;border:1px solid var(--line);bac
 #task h2{font:700 19px/1.15 Clash,system-ui;margin:6px 0 2px;text-shadow:0 1px 8px #000}#task p{font-size:15px;line-height:1.3;text-shadow:0 1px 6px #000}
 #map{position:absolute;right:calc(12px + var(--sr));top:calc(10px + var(--st));width:128px;height:92px;border-radius:12px;background:var(--glass);border:1px solid var(--line)}
 #eye{position:absolute;left:50%;top:calc(14px + var(--st));width:46px;height:46px;margin-left:-23px;opacity:0;transition:opacity .2s}
-#eye path{fill:none;stroke:#ffd9b8;stroke-width:3;stroke-linecap:round}#eye.hot path{stroke:#ff4a3a}#eye circle{fill:#ffd9b8}#eye.hot circle{fill:#ff4a3a}
+#eye path{fill:none;stroke:#ffd9b8;stroke-width:3;stroke-linecap:round}#eye.hot path{stroke:#ff4a3a}#eye circle{fill:#ffd9b8}#eye.hot circle{fill:#ff4a3a}#eye.dark path{stroke:#8fd0ff}#eye.dark circle{fill:none}
 #danger{position:fixed;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,20,10,.62));transition:opacity .25s}
 .pin{position:absolute;left:0;top:0;display:grid;justify-items:center;font-weight:700;font-size:13px;text-shadow:0 1px 5px #000;will-change:transform}
 .pin i{width:14px;height:14px;background:var(--hot);transform:rotate(45deg);border-radius:3px;border:2px solid #fff6ec}.pin.mate i{border-radius:50%;background:#4fb4ff}.pin.sos i{background:#ff3b30;animation:beat .5s infinite alternate}
@@ -47,6 +47,7 @@ input{width:100%;height:56px;border-radius:14px;border:1px solid var(--line);bac
 #act{right:calc(26px + var(--sr));bottom:calc(34px + var(--sb));width:104px;height:104px;padding:10px;background:rgba(255,138,42,.94);color:#241000;border:0;font-size:15px}
 #act svg{position:absolute;inset:-7px;width:118px;height:118px;transform:rotate(-90deg);pointer-events:none}#act circle{fill:none;stroke:#fff6ec;stroke-width:6;stroke-linecap:round;stroke-dasharray:352;stroke-dashoffset:352}
 #sneak{right:calc(146px + var(--sr));bottom:calc(30px + var(--sb));width:72px;height:72px}#sneak.on{background:#fff6ec;color:#10131f}
+#light{right:calc(150px + var(--sr));bottom:calc(112px + var(--sb));width:64px;height:64px;align-content:center}#light.on{background:#ffe9b8;color:#241000}#light span{display:block;font-weight:500;opacity:.8}
 #big{position:absolute;left:0;right:0;top:27%;text-align:center;padding:0 24px;opacity:0;transition:opacity .35s}#big.on{opacity:1}#big strong{display:block;font:700 clamp(32px,8.5vmin,62px)/1 Clash,system-ui;text-shadow:0 2px 22px #000}#big span{display:block;margin-top:8px;font-size:17px;text-shadow:0 1px 8px #000}
 #lost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 22px;border-radius:16px;background:var(--glass);border:1px solid var(--line);text-align:center;width:min(300px,80vw)}
 #fade{position:fixed;inset:0;background:#070a14;pointer-events:none;transition:opacity .6s}
@@ -69,6 +70,7 @@ input{width:100%;height:56px;border-radius:14px;border:1px solid var(--line);bac
   <div id="pins"></div>
   <div id="stick"><i></i></div><div id="stam"><i></i></div>
   <button id="sneak" class="pad">Sneak</button>
+  <button id="light" class="pad on" aria-pressed="true">Light<span>on</span></button>
   <button id="act" class="pad" hidden><span></span><svg viewBox="0 0 118 118"><circle cx="59" cy="59" r="56"/></svg></button>
   <div id="big" role="status"><strong></strong><span></span></div>
   <div id="lost" hidden></div>
@@ -84,6 +86,7 @@ input{width:100%;height:56px;border-radius:14px;border:1px solid var(--line);bac
     <div id="note" role="status"></div>
   </div>
 </div>
-<script type="module" src="main.js"></script>
+<script type="importmap">{"imports":{"./world.js":"./world.js?v=2","./sim.js":"./sim.js?v=2","./net.js":"./net.js?v=2","./gfx.js":"./gfx.js?v=2","./people.js":"./people.js?v=2","./stage.js":"./stage.js?v=2","./wild.js":"./wild.js?v=2","./audio.js":"./audio.js?v=2","./atlas.js":"./atlas.js?v=2"}}</script>
+<script type="module" src="main.js?v=2"></script>
 </body>
 </html>

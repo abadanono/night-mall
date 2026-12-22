@@ -1,7 +1,7 @@
 // Builds the 3D view of a stage from its map. Mall art comes from the user's pictures (art/); anything without a picture yet is a plain block.
 import * as THREE from './lib/three.module.js';
 import { Batch, mat, textTex, shapeTex, soft, picture, loft, xf, U, bake } from './gfx.js';
-import { W, H, SOLID, LOW, GLASS, HIDE, gateOpen, hash, sees } from './world.js';
+import { W, H, SOLID, LOW, GLASS, HIDE, gateOpen, hash, sees, lightUp } from './world.js';
 import { MALL as ART, ITEMS, WILD } from './atlas.js';
 import { WILD_PROPS, buildWild } from './wild.js';
 
@@ -97,7 +97,7 @@ export function buildStage(L) {
     update(dt, st, eye) {
       const T = U.uTime.value; fires.forEach((f, i) => f.children.forEach((m, k) => { const s = 1 + .22 * Math.sin(T * (9 + k * 3) + i * 2 + k) + .1 * Math.sin(T * 23 + k); m.scale.set(1 + .1 * Math.sin(T * 13 + k), s, 1); m.position.y = m.userData.h * s / 2; m.rotation.y = T * (1 + k); }));
       L.gates.forEach((q, i) => { const o = gateOpen(q, st.mi, st.si) ? 1 : 0, m = gate[i]; m.userData.o = (m.userData.o ?? o) + (o - (m.userData.o ?? o)) * Math.min(1, dt * 2.4); if (q.k === 'door') m.position.x = q.x + q.w / 2 + m.userData.o * 1.9; else m.position.y = m.userData.o * (q.k === 'stone' ? -3.5 : 2.5); });
-      const pw = id === 1 || st.mi > 0; if (pw !== this.power) { this.power = pw; bake(L, pw); lampM.color.set(pw ? '#fff2dc' : '#15171c'); }
+      const pw = id === 1 || st.mi > 0; if (pw !== this.power) { this.power = pw; bake(L, pw); lightUp(L, pw); lampM.color.set(pw ? '#fff2dc' : '#15171c'); }
       if (eye && (look -= dt) < 0) { look = .2; for (const n of neon) { const d = Math.hypot(n.x - eye.x, n.z - eye.z); n.r.visible = d < 28 && (n.y > 5 ? zone(Math.floor(eye.x), Math.floor(eye.z)) === 13 || d < 12 : true) && sees(L, eye.x, eye.z, n.x, n.z); } }
     },
     dispose() { g.traverse(o => { o.geometry?.dispose(); const m = o.material; if (!m || m === itemM) return; if (![sheet, wild, wallT].includes(m.map)) m.map?.dispose(); m.dispose(); }); g.removeFromParent(); } };

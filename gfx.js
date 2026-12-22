@@ -1,6 +1,6 @@
 // Shared drawing helpers: one merged mesh per thing, and a baked 2D light map that lights floor, walls and people alike.
 import * as THREE from './lib/three.module.js';
-import { W, H, SOLID } from './world.js';
+import { W, H, SOLID, DARK } from './world.js';
 
 const V = new THREE.Vector3(), N = new THREE.Vector3(), M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), C = new THREE.Color();
 export const xf = (x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz));
@@ -53,7 +53,8 @@ export function bake(L, power) {
       let ok = true; const n = Math.ceil((d - .7) / .3); for (let k = 1; k < n && ok; k++) if (block(x + dx * k * .3 / d, z + dz * k * .3 / d)) ok = false;
       const q = 1 - (d / r) ** 2, f = (ok ? 1 : .1) * q * q * l.i * dimmed, o = (j * LW + i) * 3; a[o] += C.r * f; a[o + 1] += C.g * f; a[o + 2] += C.b * f; } }
   for (let pass = 0; pass < 2; pass++) { const b = new Float32Array(a.length); for (let j = 1; j < LH - 1; j++) for (let i = 1; i < LW - 1; i++) for (let c = 0; c < 3; c++) { let s = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) s += a[((j + v) * LW + i + u) * 3 + c]; b[(j * LW + i) * 3 + c] = s / 9; } a = b; }
-  const h = new Uint16Array(LW * LH * 4); for (let k = 0; k < LW * LH; k++) { for (let c = 0; c < 3; c++) h[k * 4 + c] = THREE.DataUtils.toHalfFloat(a[k * 3 + c]); h[k * 4 + 3] = 15360; }
+  const h = new Uint16Array(LW * LH * 4); for (let k = 0; k < LW * LH; k++) { const s = .4 + .6 * THREE.MathUtils.smoothstep(.3 * a[k * 3] + .59 * a[k * 3 + 1] + .11 * a[k * 3 + 2], DARK(L) * .75, DARK(L) * 2); // what is safe must look dark
+    for (let c = 0; c < 3; c++) h[k * 4 + c] = THREE.DataUtils.toHalfFloat(a[k * 3 + c] * s); h[k * 4 + 3] = 15360; }
   U.uLit.value?.dispose(); const t = new THREE.DataTexture(h, LW, LH, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLit.value = t;
 }
 export function flatLight(r, g, b) { U.uLit.value?.dispose(); const f = THREE.DataUtils.toHalfFloat, t = new THREE.DataTexture(new Uint16Array([f(r), f(g), f(b), 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; U.uLit.value = t; }

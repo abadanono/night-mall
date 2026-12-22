@@ -1,5 +1,5 @@
 // Rules and monster brains. Runs only on the host phone. No graphics here either.
-import { at, FREE, collide, findPath, sees, nearestFree } from './world.js';
+import { at, DARK, FREE, W, collide, findPath, sees, nearestFree } from './world.js';
 
 /* ------------------------------------------------------------------ mission state (host decides, guest copies) */
 const step = (L, s) => L.missions[s.mi]?.steps[s.si];
@@ -33,6 +33,15 @@ export const KIND = {
 export const PATROL = 0, LOOK = 1, HUNT = 2, SEARCH = 3, REST = 4;
 const turn = (a, b, m) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-m, Math.min(m, d)); };
 
+// how visible a player is: 1 in the light, 0 in the dark. Your own lamp gives you away, and so does the partner's lamp shining on you
+export function visible(L, p, other) {
+  if (p.torch) return 1;
+  if (other?.torch && other.life === 0 && !other.hid) { const dx = p.x - other.x, dz = p.z - other.z, d = Math.hypot(dx, dz); if (d < 9 && (dx * Math.sin(other.look) + dz * Math.cos(other.look)) / (d || 1) > .87 && sees(L, other.x, other.z, p.x, p.z, false)) return 1; }
+  return Math.max(0, Math.min(1, ((L.lit?.[Math.floor(p.z) * W + Math.floor(p.x)] ?? 1) - DARK(L)) / .25));
+}
+// a hunter that lost sight of you looks like a searcher, so nobody seems to be watched through a wall
+export const mood = m => m.st === HUNT && m.seen > .5 ? SEARCH : m.st;
+
 export class Pack {
   constructor(L) { this.L = L; this.K = KIND[L.kind]; this.list = []; }
   fill(n, avoid) {                                              // more monsters every mission, never next to the players
@@ -45,18 +54,19 @@ export class Pack {
   lure(x, z) { for (const m of this.list) { m.st = LOOK; m.sus = .6; m.tgt = -1; m.left = 24; this.goto(m, x + Math.random() * 3 - 1.5, z + Math.random() * 1.6 - .8); } }
 
   step(dt, P) {
-    const { L, K } = this;
+    const { L, K } = this, vis = P.map((p, i) => p ? visible(L, p, P[1 - i]) : 0);
     for (const m of this.list) {
       m.calm = Math.max(0, m.calm - dt); m.repath -= dt; m.wait = Math.max(0, m.wait - dt); m.seen += dt;
       // eyes
       let best = -1, bd = 99;
-      P.forEach((p, i) => { if (!p || p.life !== 0 || p.hid) return; const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz), range = K.view * (p.low ? .58 : 1) * (m.st === HUNT ? 1.25 : 1);
+      P.forEach((p, i) => { if (!p || p.life !== 0 || p.hid) return; const dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz), range = Math.max(m.st === HUNT ? 2.2 : 1.3, K.view * (p.low ? .58 : 1) * (m.st === HUNT ? 1.25 : 1) * vis[i]); // in the dark they have to bump into you
         if (d > range || d > bd) return; const facing = (dx * Math.sin(m.ry) + dz * Math.cos(m.ry)) / (d || 1);
         if (facing < K.cone && d > (p.low ? .9 : 1.7)) return; if (!sees(L, m.x, m.z, p.x, p.z, p.low)) return; best = i; bd = d; });
       if (best >= 0 && !m.calm) { m.sus = Math.min(1, m.sus + dt * K.react * (.55 + 3.4 * Math.max(0, 1 - bd / K.view) ** 1.6)); if (m.st === HUNT || m.sus >= 1) { if (m.st !== HUNT) { m.burst = K.charge || 0; } if (m.st !== REST) m.st = HUNT; m.tgt = best; m.seen = 0; m.tx = P[best].x; m.tz = P[best].z; m.sus = 1; } else if (m.sus > .45 && m.st !== HUNT) { m.st = LOOK; m.left = 4; if (m.repath <= 0) this.goto(m, P[best].x, P[best].z); } }
       else if (m.st !== HUNT) m.sus = Math.max(0, m.sus - dt * .2);
       // ears
-      if (m.st !== HUNT && m.st !== REST && !m.calm) P.forEach(p => { if (p && p.life === 0 && p.noise > 0 && Math.hypot(p.x - m.x, p.z - m.z) < p.noise && m.repath <= 0) { m.st = LOOK; m.left = 5; m.sus = Math.max(m.sus, .4); this.goto(m, p.x, p.z); } });
+      if (m.st !== HUNT && m.st !== REST && !m.calm) P.forEach(p => { if (p && p.life === 0 && p.noise > 0 && m.repath <= 0 && Math.hypot(p.x - m.x, p.z - m.z) < p.noise * (p.noise > 8 || sees(L, m.x, m.z, p.x, p.z, false) ? 1 : .35)) { // walls swallow footsteps, not alarms and engines
+        m.st = LOOK; m.left = 5; m.sus = Math.max(m.sus, .4); this.goto(m, p.x, p.z); } });
 
       let speed = K.walk;
       if (m.st === HUNT) {
@@ -67,7 +77,7 @@ export class Pack {
           if (p.hid && !m.wasHid) m.knows = m.seen < .8 && Math.hypot(p.x - m.x, p.z - m.z) < 6; m.wasHid = p.hid;
           if (p.hid && m.knows) { m.seen = 0; m.tx = p.x; m.tz = p.z; }
           if (K.charge) { m.burst -= dt; if (m.burst <= 0) { m.st = REST; m.wait = K.rest; } }
-          if (m.seen > 2.6 || (p.hid && !m.knows)) { m.st = SEARCH; m.left = 7; m.tgt = -1; m.sus = .7; this.goto(m, m.tx, m.tz); }
+          if (m.seen > 1.6 || (p.hid && !m.knows)) { m.st = SEARCH; m.left = 7; m.tgt = -1; m.sus = .7; this.goto(m, m.tx, m.tz); }
           else if (m.repath <= 0) this.goto(m, m.tx, m.tz);
         }
       } else if (m.st === REST) { speed = 0; if (m.wait <= 0) { m.st = m.seen < 3 ? HUNT : SEARCH; m.burst = K.charge; m.left = 6; if (m.st === SEARCH) m.tgt = -1; } }
@@ -89,6 +99,6 @@ export class Pack {
     let far = 0, fd = -1; m.route.forEach((p, i) => { const d = Math.hypot(p[0] - m.x, p[1] - m.z); if (d > fd) { fd = d; far = i; } });
     m.st = PATROL; m.sus = 0; m.tgt = -1; m.calm = 5; m.ri = far; m.wait = 0; this.goto(m, m.route[far][0] + .5, m.route[far][1] + .5);
   }
-  pack() { return this.list.map(m => [Math.round(m.x * 100), Math.round(m.z * 100), Math.round(m.ry * 100), m.st, Math.round(m.sus * 10), m.tgt]); }
+  pack() { return this.list.map(m => [Math.round(m.x * 100), Math.round(m.z * 100), Math.round(m.ry * 100), mood(m), Math.round(m.sus * 10), m.tgt]); }
 }
 export const free = (L, x, z) => at(L, x, z) === FREE;
